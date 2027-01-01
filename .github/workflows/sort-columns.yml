@@ -20,6 +20,7 @@ jobs:
           path: |
             pattern-rename/dist/SortColumnsTrialSetup.exe
             pattern-rename/build/columns_test.exe
+            pattern-rename/dist/SortColumns.dll
 
   test:
     needs: build
