@@ -34,7 +34,13 @@ function Menu($dir, $label, $expected) {
     "$(if ($ok) { 'ok  ' } else { 'FAIL' }) [$label] '$name' in the menu: $($r -contains $name)"
   }
   if ($expected) {
-    (Find $A::RootElement 'Name reversed by block').GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+    # The items are switches, not plain commands.
+    $item = Find $A::RootElement 'Name reversed by block'
+    $names = @($item.GetSupportedPatterns() | % { $_.ProgrammaticName })
+    "     patterns: $($names -join ' ')"
+    if ($names -match '^SelectionItem') { $item.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select() }
+    elseif ($names -match '^Toggle') { $item.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle() }
+    else { $item.SetFocus(); [System.Windows.Forms.SendKeys]::SendWait('{ENTER}') }
     Start-Sleep 1
     $sorted = @($w)[0].Document.SortColumns
     $ok = $sorted -match 'NameReversedByBlock'
