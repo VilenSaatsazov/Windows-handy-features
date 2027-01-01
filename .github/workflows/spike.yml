@@ -1,0 +1,15 @@
+name: Spike
+on: push
+permissions:
+  contents: read
+jobs:
+  spike:
+    runs-on: windows-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - shell: powershell
+        run: |
+          Invoke-WebRequest https://github.com/VilenSaatsazov/Windows-handy-features/releases/download/sort-columns-trial/SortColumnsTrialSetup.exe -OutFile setup.exe -UseBasicParsing
+          Start-Process .\setup.exe /S -Wait
+          powershell -NoProfile -ExecutionPolicy Bypass -File spike\menu.ps1
