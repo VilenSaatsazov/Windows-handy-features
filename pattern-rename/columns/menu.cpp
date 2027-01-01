@@ -80,6 +80,27 @@ bool SameTree(HKEY a, HKEY b) {
     return true;
 }
 
+// RegCopyTree is not used because it is refused for these keys; new keys get the rights of the user.
+LSTATUS CopyTree(HKEY source, HKEY target) {
+    for (const auto& name : Names(source, true)) {
+        DWORD type = 0, size = 0;
+        LSTATUS error = RegQueryValueExW(source, name.c_str(), nullptr, &type, nullptr, &size);
+        std::vector<BYTE> data(size + 1);
+        if (!error) error = RegQueryValueExW(source, name.c_str(), nullptr, &type, data.data(), &size);
+        if (!error) error = RegSetValueExW(target, name.c_str(), 0, type, data.data(), size);
+        if (error) return error;
+    }
+    for (const auto& name : Names(source, false)) {
+        Key from, to;
+        LSTATUS error = RegOpenKeyExW(source, name.c_str(), 0, KEY_READ, &from.h);
+        if (!error)
+            error = RegCreateKeyExW(target, name.c_str(), 0, nullptr, 0, KEY_READ | KEY_WRITE, nullptr, &to.h, nullptr);
+        if (!error) error = CopyTree(from.h, to.h);
+        if (error) return error;
+    }
+    return ERROR_SUCCESS;
+}
+
 }  // namespace
 
 LSTATUS AddToSortMenu() {
@@ -88,9 +109,9 @@ LSTATUS AddToSortMenu() {
         Key source, target;
         LSTATUS error = RegOpenKeyExW(HKEY_LOCAL_MACHINE, kTypes, 0, KEY_READ, &source.h);
         if (!error)
-            error = RegCreateKeyExW(HKEY_CURRENT_USER, kTypes, 0, nullptr, 0, KEY_ALL_ACCESS, nullptr,
+            error = RegCreateKeyExW(HKEY_CURRENT_USER, kTypes, 0, nullptr, 0, KEY_READ | KEY_WRITE, nullptr,
                                     &target.h, nullptr);
-        if (!error) error = RegCopyTreeW(source.h, nullptr, target.h);
+        if (!error) error = CopyTree(source.h, target.h);
         if (error) {
             // An incomplete copy would hide the folder types of the computer.
             RegDeleteTreeW(HKEY_CURRENT_USER, kTypes);
