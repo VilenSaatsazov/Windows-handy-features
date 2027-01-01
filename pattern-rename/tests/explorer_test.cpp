@@ -243,9 +243,11 @@ int wmain(int argc, wchar_t** argv) {
     }
     FocusExplorer();
     Press(VK_F3, VK_MENU);
-    blocks = WaitWindow(L"PatternRenameBlocks");
+    Expect("Alt+F3 opens the window again", WaitWindow(L"PatternRenameBlocks") ? L"yes" : L"no", L"yes");
+    Sleep(500);
+    Shot(L"7-again");
     Press(VK_ESCAPE);
-    Expect("Esc closes the block window", blocks && !WaitWindow(L"PatternRenameBlocks", false, 20) ? L"yes" : L"no", L"yes");
+    Expect("Esc closes the block window", WaitWindow(L"PatternRenameBlocks", false, 20) ? L"no" : L"yes", L"yes");
     PostMessageW(g_explorer, WM_CLOSE, 0, 0);
     puts(failures ? "TESTS FAILED" : "ALL TESTS PASSED");
     return failures != 0;

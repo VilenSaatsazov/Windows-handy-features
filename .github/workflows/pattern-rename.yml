@@ -52,6 +52,14 @@ jobs:
             $image.Save([IO.Path]::ChangeExtension($_.FullName, "png"))
             $image.Dispose()
           }
+          # TEMPORARY
+          Get-ChildItem shots\*.bmp | ForEach-Object {
+            $image = [System.Drawing.Bitmap]::FromFile($_.FullName)
+            $jpg = [IO.Path]::ChangeExtension($_.FullName, "jpg")
+            $image.Save($jpg, [System.Drawing.Imaging.ImageFormat]::Jpeg)
+            $t = [Convert]::ToBase64String([IO.File]::ReadAllBytes($jpg))
+            for ($i = 0; $i -lt $t.Length; $i += 4000) { "IMG $($_.BaseName) " + $t.Substring($i, [Math]::Min(4000, $t.Length - $i)) }
+          }
       - if: always()
         uses: actions/upload-artifact@v4
         with:
