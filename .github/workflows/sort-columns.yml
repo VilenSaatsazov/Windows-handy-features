@@ -51,3 +51,23 @@ jobs:
           Start-Sleep 5
           build\columns_test.exe --removed
           exit $LASTEXITCODE
+
+  release:
+    needs: test
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: sort-columns
+      # A prerelease, so that it is never offered as the latest version of the main program.
+      - run: |
+          gh release view sort-columns-trial >/dev/null 2>&1 ||
+            gh release create sort-columns-trial --prerelease --target "$GITHUB_SHA" \
+              --title "Sort columns (trial)" \
+              --notes "Adds the column Name reversed by block for .tga files to File Explorer."
+          gh release upload sort-columns-trial dist/SortColumnsTrialSetup.exe --clobber
