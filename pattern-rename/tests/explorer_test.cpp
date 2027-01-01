@@ -113,6 +113,16 @@ static std::wstring Disk() {
     return Names(items);
 }
 
+static void Diagnose(const char* when) {
+    wchar_t cls[64] = {};
+    GetClassNameW(GetForegroundWindow(), cls, 64);
+    const bool free3 = RegisterHotKey(nullptr, 77, MOD_ALT, VK_F3);
+    if (free3) UnregisterHotKey(nullptr, 77);
+    FolderContents contents;
+    contents.Load(g_explorer);
+    printf("     [%s] foreground %ls, Alt+F3 %s, items %d\n", when, cls, free3 ? "FREE" : "taken", (int)contents.Items().size());
+}
+
 static HWND OpenFolder(const std::wstring& dir) {
     ShellExecuteW(nullptr, L"open", L"explorer.exe", dir.c_str(), nullptr, SW_SHOWNORMAL);
     const std::wstring title = dir.substr(dir.rfind(L'\\') + 1);
@@ -230,6 +240,7 @@ int wmain(int argc, wchar_t** argv) {
     Expect("block window closed", WaitWindow(L"PatternRenameBlocks", false, 10) ? L"no" : L"yes", L"yes");
     Shot(L"5-rename");
     if (rename) {
+        Diagnose("rename open");
         Press(VK_HOME);
         Press('X');
         Press(VK_RETURN);
@@ -237,12 +248,17 @@ int wmain(int argc, wchar_t** argv) {
         Expect("renamed", Disk(), L"T_cat_baseColor.tga T_cat_mask.tga xT_dog_baseColor.tga xT_dog_normal.tga");
         Expect("Explorer is active again", GetForegroundWindow() == g_explorer ? L"yes" : L"no", L"yes");
         Shot(L"6-renamed");
+        Diagnose("renamed");
         Press('Z', VK_CONTROL);
         Sleep(2500);
         Expect("Ctrl+Z restores the names", Disk(), L"T_cat_baseColor.tga T_cat_mask.tga T_dog_baseColor.tga T_dog_normal.tga");
     }
+    Diagnose("undone");
     FocusExplorer();
+    Diagnose("focused");
     Press(VK_F3, VK_MENU);
+    Sleep(1000);
+    Diagnose("pressed");
     Expect("Alt+F3 opens the window again", WaitWindow(L"PatternRenameBlocks") ? L"yes" : L"no", L"yes");
     Sleep(500);
     Shot(L"7-again");
