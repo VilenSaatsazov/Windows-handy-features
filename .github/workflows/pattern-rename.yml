@@ -2,7 +2,7 @@ name: Pattern Rename
 
 on:
   push:
-    branches: [main]
+    branches: [main, "claude/**"]
     paths: ["pattern-rename/**", ".github/workflows/pattern-rename.yml"]
   pull_request:
     paths: ["pattern-rename/**", ".github/workflows/pattern-rename.yml"]
@@ -26,7 +26,8 @@ jobs:
           name: pattern-rename
           path: |
             pattern-rename/dist/PatternRenameSetup.exe
-            pattern-rename/build/core_test.exe
+            pattern-rename/dist/PatternRename.exe
+            pattern-rename/build/*.exe
 
   test:
     needs: build
@@ -36,6 +37,26 @@ jobs:
         with:
           name: pattern-rename
       - run: ./build/core_test.exe
+      - name: Test in File Explorer
+        timeout-minutes: 5
+        run: |
+          mkdir shots
+          ./build/explorer_test.exe dist\PatternRename.exe "$PWD\shots"
+          exit $LASTEXITCODE
+      - if: always()
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.Drawing
+          Get-ChildItem shots\*.bmp | ForEach-Object {
+            $image = [System.Drawing.Image]::FromFile($_.FullName)
+            $image.Save([IO.Path]::ChangeExtension($_.FullName, "png"))
+            $image.Dispose()
+          }
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenshots
+          path: shots/*.png
 
   release:
     needs: test

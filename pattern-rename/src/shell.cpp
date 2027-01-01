@@ -80,6 +80,28 @@ ComPtr<IShellBrowser> FindBrowser(HWND explorer) {
     return nullptr;
 }
 
+ComPtr<IFolderView> ViewOf(HWND explorer) {
+    ComPtr<IShellBrowser> browser = FindBrowser(explorer);
+    ComPtr<IShellView> view;
+    ComPtr<IFolderView> folderView;
+    if (browser && SUCCEEDED(browser->QueryActiveShellView(&view))) view.As(&folderView);
+    return folderView;
+}
+
+std::vector<ComPtr<IShellItem>> ReadItems(IFolderView* view, UINT which) {
+    std::vector<ComPtr<IShellItem>> result;
+    ComPtr<IShellItemArray> array;
+    DWORD count = 0;
+    if (!view || FAILED(view->Items(which | SVGIO_FLAG_VIEWORDER, IID_PPV_ARGS(&array))) || !array ||
+        FAILED(array->GetCount(&count)))
+        return result;
+    for (DWORD i = 0; i < count; ++i) {
+        ComPtr<IShellItem> item;
+        if (SUCCEEDED(array->GetItemAt(i, &item))) result.push_back(item);
+    }
+    return result;
+}
+
 HRESULT RunSteps(const std::vector<Entry>& items, const std::vector<RenameStep>& steps) {
     if (steps.empty()) return S_OK;
     ComPtr<IFileOperation> op;
@@ -124,26 +146,67 @@ std::vector<Entry> EntriesFromPaths(const std::vector<std::wstring>& paths) {
 
 std::vector<Entry> GetExplorerSelection(HWND explorer) {
     std::vector<std::wstring> paths;
-    ComPtr<IShellBrowser> browser = FindBrowser(explorer);
-    ComPtr<IShellView> view;
-    ComPtr<IFolderView> folderView;
-    ComPtr<IShellItemArray> selection;
-    if (!browser || FAILED(browser->QueryActiveShellView(&view)) || FAILED(view.As(&folderView)) ||
-        FAILED(folderView->Items(SVGIO_SELECTION | SVGIO_FLAG_VIEWORDER, IID_PPV_ARGS(&selection))) ||
-        !selection)
-        return {};
-    DWORD count = 0;
-    selection->GetCount(&count);
-    for (DWORD i = 0; i < count; ++i) {
-        ComPtr<IShellItem> item;
+    for (const auto& item : ReadItems(ViewOf(explorer).Get(), SVGIO_SELECTION)) {
         PWSTR path = nullptr;
-        if (SUCCEEDED(selection->GetItemAt(i, &item)) &&
-            SUCCEEDED(item->GetDisplayName(SIGDN_FILESYSPATH, &path))) {
+        if (SUCCEEDED(item->GetDisplayName(SIGDN_FILESYSPATH, &path))) {
             paths.push_back(path);
             CoTaskMemFree(path);
         }
     }
     return EntriesFromPaths(paths);
+}
+
+struct FolderContents::View {
+    ComPtr<IFolderView> view;
+    std::vector<PITEMID_CHILD> ids;
+    ~View() { Clear(); }
+    void Clear() {
+        for (PITEMID_CHILD id : ids) CoTaskMemFree(id);
+        ids.clear();
+    }
+};
+
+FolderContents::FolderContents() : view_(new View) {}
+FolderContents::~FolderContents() = default;
+
+bool FolderContents::Load(HWND explorer) {
+    view_->Clear();
+    items_.clear();
+    view_->view = ViewOf(explorer);
+    auto items = ReadItems(view_->view.Get(), SVGIO_SELECTION);
+    if (items.empty()) items = ReadItems(view_->view.Get(), SVGIO_ALLVIEW);
+    for (const auto& item : items) {
+        PWSTR name = nullptr;
+        PIDLIST_ABSOLUTE id = nullptr;
+        SFGAOF flags = 0;
+        item->GetAttributes(SFGAO_FILESYSTEM | SFGAO_FOLDER | SFGAO_STREAM, &flags);
+        if (!(flags & SFGAO_FILESYSTEM) ||
+            FAILED(item->GetDisplayName(SIGDN_PARENTRELATIVEPARSING, &name)))
+            continue;
+        if (SUCCEEDED(SHGetIDListFromObject(item.Get(), &id))) {
+            view_->ids.push_back(ILCloneChild(ILFindLastID(id)));
+            // Archives are folders and streams at once, and their names have an extension.
+            items_.push_back({L"", name, (flags & SFGAO_FOLDER) && !(flags & SFGAO_STREAM)});
+            CoTaskMemFree(id);
+        }
+        CoTaskMemFree(name);
+    }
+    return !items_.empty();
+}
+
+bool FolderContents::Select(const std::vector<bool>& selected) {
+    ComPtr<IShellView> shellView;
+    if (!view_->view || FAILED(view_->view.As(&shellView)) ||
+        FAILED(shellView->SelectItem(nullptr, SVSI_DESELECTOTHERS)))
+        return false;
+    std::vector<PCUITEMID_CHILD> ids;
+    for (size_t i = 0; i < selected.size(); ++i)
+        if (selected[i]) ids.push_back(view_->ids[i]);
+    if (ids.empty()) return true;
+    if (FAILED(view_->view->SelectAndPositionItems((UINT)ids.size(), ids.data(), nullptr, SVSI_SELECT)))
+        for (PCUITEMID_CHILD id : ids) shellView->SelectItem(id, SVSI_SELECT);
+    shellView->SelectItem(ids[0], SVSI_SELECT | SVSI_ENSUREVISIBLE);
+    return true;
 }
 
 bool FileExists(const std::wstring& dir, const std::wstring& name) {

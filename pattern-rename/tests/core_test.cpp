@@ -2,6 +2,7 @@
 #include <map>
 #include <set>
 
+#include "../src/blocks.h"
 #include "../src/core.h"
 #include "../src/release.h"
 
@@ -116,6 +117,34 @@ int main() {
     Rename({L"a", L"aa", L"aaa"}, {L"aa", L"aaa", L"aaaa"}, 0);
     Rename({L"a", L"b", L"c"}, {L"b", L"c", L"a"}, 1);
     Rename({L"a", L"b"}, {L"A", L"b"}, 0);
+
+    // Blocks.
+    auto join = [](const std::wstring& name, bool folder) {
+        std::wstring s;
+        for (auto& b : SplitBlocks(name, folder)) s += b + L"|";
+        return s;
+    };
+    Expect("blocks", join(L"T_dogMale_baseColor.tga", false), L"T|dog|Male|base|Color|");
+    Expect("blocks 2", join(L"HTMLFile_4K-LOD2 v3.0", true), L"HTML|File|4K|LOD2|v3|0|");
+    std::vector<Entry> pets = {{L"", L"T_dog_base.tga"}, {L"", L"T_Dog_normal.tga"}, {L"", L"T_cat_base.tga"},
+                               {L"", L"T_cat_normal_cat.tga"}};
+    auto blocks = CollectBlocks(pets);
+    std::wstring listed;
+    for (auto& b : blocks) listed += b.text + std::to_wstring(b.items.size()) + L" ";
+    Expect("collected", listed, L"T4 base2 cat2 dog2 normal2 ");
+    auto pick = [&](const std::string& marks, BlockMode mode) {
+        std::vector<BlockMark> m;
+        for (char c : marks) m.push_back(c == '+' ? BlockMark::Chosen : c == '-' ? BlockMark::Excluded : BlockMark::None);
+        std::wstring s;
+        for (bool b : PickItems(blocks, m, mode, pets.size())) s += b ? L'1' : L'0';
+        return s;
+    };
+    Expect("pick one", pick("...+.", BlockMode::Any), L"1100");
+    Expect("pick any", pick(".+.+.", BlockMode::Any), L"1110");
+    Expect("pick all", pick(".+.+.", BlockMode::All), L"1000");
+    Expect("pick any but", pick(".+.+-", BlockMode::Any), L"1010");
+    Expect("pick all but", pick("..-..", BlockMode::Any), L"1100");
+    Expect("pick nothing", pick(".....", BlockMode::All), L"0000");
 
     Release release;
     const std::string hash(64, 'a');

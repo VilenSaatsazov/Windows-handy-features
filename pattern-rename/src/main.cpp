@@ -1,6 +1,7 @@
-// Background process that opens the rename flyout when Alt+F2 is pressed in Explorer.
+// Background process that adds two shortcuts to Explorer: Alt+F2 renames the selected
+// files, Alt+F3 selects files by the blocks of their names.
 //
-//   PatternRename.exe                     Wait for the shortcut (started at sign-in).
+//   PatternRename.exe                     Wait for the shortcuts (started at sign-in).
 //   PatternRename.exe --rename <paths>    Open the flyout once for the given files.
 //   PatternRename.exe --updated           Same as no option, but reports a finished update.
 //   PatternRename.exe --quit              Stop the background process.
@@ -11,6 +12,7 @@
 #include <string>
 #include <vector>
 
+#include "picker.h"
 #include "shell.h"
 #include "update.h"
 #include "window.h"
@@ -24,58 +26,67 @@ namespace {
 constexpr wchar_t kHostClass[] = L"PatternRenameHost";
 constexpr UINT kShortcutMessage = WM_APP + 1;
 constexpr UINT kUpdateMessage = WM_APP + 2;
-constexpr int kHotkeyId = 1;
+constexpr DWORD kKeys[] = {VK_F2, VK_F3};
 
 HINSTANCE g_instance;
 HWND g_host;
 HHOOK g_hook;
-bool g_hotkey;
+bool g_active;
+bool g_registered[2];
 
-// Used only when another program already owns Alt+F2; installed only while Explorer is active.
+// Used only for shortcuts that another program already owns; installed only while Explorer is active.
 LRESULT CALLBACK KeyboardHook(int code, WPARAM wp, LPARAM lp) {
-    static bool swallowed = false;
+    static bool swallowed[2];
     const auto* key = (const KBDLLHOOKSTRUCT*)lp;
-    if (code == HC_ACTION && key->vkCode == VK_F2) {
+    for (int i = 0; code == HC_ACTION && i < 2; ++i) {
+        if (key->vkCode != kKeys[i] || g_registered[i]) continue;
         const bool down = wp == WM_KEYDOWN || wp == WM_SYSKEYDOWN;
         const bool others = GetAsyncKeyState(VK_CONTROL) < 0 || GetAsyncKeyState(VK_SHIFT) < 0 ||
                             GetAsyncKeyState(VK_LWIN) < 0 || GetAsyncKeyState(VK_RWIN) < 0;
         if (down && (key->flags & LLKHF_ALTDOWN) && !others) {
-            if (!swallowed) PostMessageW(g_host, kShortcutMessage, 0, 0);
-            swallowed = true;
+            if (!swallowed[i]) PostMessageW(g_host, kShortcutMessage, kKeys[i], 0);
+            swallowed[i] = true;
             return 1;
         }
-        if (!down && swallowed) {
-            swallowed = false;
+        if (!down && swallowed[i]) {
+            swallowed[i] = false;
             return 1;
         }
     }
     return CallNextHookEx(nullptr, code, wp, lp);
 }
 
-// The shortcut belongs to this program only while Explorer or the desktop is active.
-void UpdateShortcut(HWND foreground) {
-    const bool wanted = IsExplorerWindow(foreground);
-    if (wanted == (g_hotkey || g_hook)) return;
-    if (wanted) {
-        g_hotkey = RegisterHotKey(g_host, kHotkeyId, MOD_ALT | MOD_NOREPEAT, VK_F2);
-        if (!g_hotkey) g_hook = SetWindowsHookExW(WH_KEYBOARD_LL, KeyboardHook, g_instance, 0);
-        return;
+// The Explorer window that a shortcut pressed in `hwnd` refers to, or null.
+HWND ShortcutTarget(HWND hwnd) {
+    if (HWND explorer = BlockWindowTarget(hwnd)) return explorer;
+    return IsExplorerWindow(hwnd) ? hwnd : nullptr;
+}
+
+// The shortcuts belong to this program only while Explorer, the desktop or the block window is active.
+void UpdateShortcuts(HWND foreground) {
+    const bool wanted = ShortcutTarget(foreground) != nullptr;
+    if (wanted == g_active) return;
+    g_active = wanted;
+    bool taken = false;
+    for (int i = 0; i < 2; ++i) {
+        if (wanted) g_registered[i] = RegisterHotKey(g_host, i, MOD_ALT | MOD_NOREPEAT, kKeys[i]);
+        else if (g_registered[i]) UnregisterHotKey(g_host, i);
+        taken |= wanted && !g_registered[i];
     }
-    if (g_hotkey) UnregisterHotKey(g_host, kHotkeyId);
-    if (g_hook) UnhookWindowsHookEx(g_hook);
-    g_hotkey = false;
-    g_hook = nullptr;
+    if (taken) g_hook = SetWindowsHookExW(WH_KEYBOARD_LL, KeyboardHook, g_instance, 0);
+    else if (g_hook) {
+        UnhookWindowsHookEx(g_hook);
+        g_hook = nullptr;
+    }
 }
 
 void CALLBACK ForegroundChanged(HWINEVENTHOOK, DWORD, HWND hwnd, LONG, LONG, DWORD, DWORD) {
-    UpdateShortcut(hwnd);
+    UpdateShortcuts(hwnd);
 }
 
-void OnShortcut(bool fromHook) {
-    const HWND explorer = GetForegroundWindow();
-    if (!IsExplorerWindow(explorer)) return;
-    std::vector<Entry> items = GetExplorerSelection(explorer);
-    if (items.empty()) return;
+void OnShortcut(DWORD key, bool fromHook) {
+    const HWND explorer = ShortcutTarget(GetForegroundWindow());
+    if (!explorer) return;
     if (fromHook) {
         // A hook does not grant the right to take the focus; sending input does.
         // The unassigned key also keeps Explorer from reacting to the released Alt.
@@ -85,16 +96,23 @@ void OnShortcut(bool fromHook) {
         input[1].ki.dwFlags = KEYEVENTF_KEYUP;
         SendInput(2, input, sizeof(INPUT));
     }
+    if (key == VK_F3) {
+        ShowBlockWindow(g_instance, explorer);
+        return;
+    }
+    std::vector<Entry> items = GetExplorerSelection(explorer);
+    if (items.empty()) return;
     ShowRenameWindow(g_instance, explorer, std::move(items));
+    CloseBlockWindow();
 }
 
 LRESULT CALLBACK HostProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     switch (msg) {
         case WM_HOTKEY:
-            OnShortcut(false);
+            OnShortcut(kKeys[wp & 1], false);
             return 0;
         case kShortcutMessage:
-            OnShortcut(true);
+            OnShortcut((DWORD)wp, true);
             return 0;
         case kUpdateMessage:
             RefreshRenameWindow();
@@ -131,7 +149,7 @@ int RunHost(bool updated) {
     HWINEVENTHOOK events =
         SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, nullptr, ForegroundChanged,
                         0, 0, WINEVENT_OUTOFCONTEXT);
-    UpdateShortcut(GetForegroundWindow());
+    UpdateShortcuts(GetForegroundWindow());
     StartUpdateChecks(g_host, kUpdateMessage);
     if (updated)
         MessageBoxW(nullptr, L"Pattern Rename was updated to version " APP_VERSION_W L".",
