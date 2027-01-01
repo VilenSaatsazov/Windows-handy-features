@@ -1,6 +1,9 @@
 # Pattern Rename
 
-Renames several files at once from File Explorer on Windows 11.
+Two tools for File Explorer on Windows 11: **Alt+F2** renames several files at once, **Alt+F3**
+selects files by the blocks of their names.
+
+## Rename (Alt+F2)
 
 1. Select files or folders in Explorer (or on the desktop) and press **Alt+F2**.
 2. Edit the shared name. Each `%` chip stands for the part that differs between the files.
@@ -15,6 +18,20 @@ Renames several files at once from File Explorer on Windows 11.
 * If names would clash, the window offers to add numbers: `Name.0001.tga`, `Name.0002.tga`.
 * Chips can be cut and pasted to reorder the parts of a name.
 * Caret placement in right-to-left scripts is approximate.
+
+## Select by block (Alt+F3)
+
+The window lists the blocks found in the file names of the folder. `T_dogMale_baseColor` consists of
+`T`, `dog`, `Male`, `base` and `Color`. If files are selected, only those files are used.
+
+| Action | Result |
+| --- | --- |
+| Click | Selects the files that contain the block |
+| Shift+click | Marks several blocks; releasing Shift selects the files that contain any of them |
+| Ctrl+click | Marks several blocks and selects the files that contain all of them |
+| Alt+click | Takes a marked block out; on any other block, excludes the files that contain it |
+| Alt+F2 | Renames the selected files |
+| Esc or Enter | Closes the window and keeps the selection |
 
 ## Install and remove
 
@@ -34,13 +51,17 @@ To publish a release, raise the number in `VERSION` and push to `main`. The work
 
 On Linux with `g++-mingw-w64-x86-64-posix` and `nsis` installed, run `./build.sh`.
 
-`./build.sh test` builds the logic tests as `build/core_test.exe`; run them on Windows or in Wine.
+`./build.sh test` builds the logic tests as `build/core_test.exe` (Windows or Wine) and the
+tests that drive a real Explorer window as `build/explorer_test.exe` (Windows only).
 
 | Path | Content |
 | --- | --- |
 | `src/core.*` | Pattern detection, conflicts, numbering, rename order |
 | `src/shell.*` | Explorer selection and renaming through the shell |
+| `src/blocks.*` | Name blocks and the choice of files |
+| `src/ui.*` | Shared window base: theme, drawing, placement |
 | `src/window.*` | The rename window |
+| `src/picker.*` | The block window |
 | `src/update.*`, `src/release.*` | Update check and installation |
-| `src/main.cpp` | Background process and the shortcut |
+| `src/main.cpp` | Background process and the shortcuts |
 | `installer/` | NSIS installer |
