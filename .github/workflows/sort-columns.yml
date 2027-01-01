@@ -53,57 +53,25 @@ jobs:
           Start-Process .\old.exe /S -Wait
           powershell -NoProfile -ExecutionPolicy Bypass -File pattern-rename\columns\menu_test.ps1 -When before
           exit $LASTEXITCODE
-      - name: Install
+      - name: Diagnose
         run: |
-          $p = Start-Process dist\SortColumnsTrialSetup.exe /S -Wait -PassThru
-          Get-ChildItem "$env:ProgramFiles\Pattern Rename Sort Columns"
-          exit $p.ExitCode
-      - name: Test the installed column
-        run: |
-          $list = Get-ChildItem HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\PropertySystem\PropertyHandlers
-          $list | Group-Object { $_.GetValue('') } | Sort-Object Count -Descending | Select-Object Count, Name -First 6 | Format-Table
-          "images: " + (($list | Where-Object { $_.GetValue('') -eq '{C3A1F7D2-90BE-4E57-A6D4-18F2B35C7E60}' }).PSChildName -join ' ')
-          build\columns_test.exe --installed C:\images C:\images\dog_baseColor.prtest
-          exit $LASTEXITCODE
-      - name: Test the Sort menu
-        run: |
-          powershell -NoProfile -ExecutionPolicy Bypass -File pattern-rename\columns\menu_test.ps1 -When installed
-          exit $LASTEXITCODE
-      - name: Reinstall over the running version
-        run: |
-          $p = Start-Process dist\SortColumnsTrialSetup.exe /S -Wait -PassThru
-          exit $p.ExitCode
-      - name: Uninstall
-        run: |
-          Start-Process "$env:ProgramFiles\Pattern Rename Sort Columns\Uninstall.exe" /S -Wait
-          Start-Sleep 5
-          build\columns_test.exe --removed C:\images
-          if ($LASTEXITCODE) { exit 1 }
-          reg export HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\PropertySystem after.reg /y
-          $difference = Compare-Object (Get-Content before.reg) (Get-Content after.reg)
-          if ($difference) { $difference | Format-Table -AutoSize; "FAIL property system differs"; exit 1 }
-          "ok   property system is exactly as before"
-          powershell -NoProfile -ExecutionPolicy Bypass -File pattern-rename\columns\menu_test.ps1 -When removed
-          exit $LASTEXITCODE
-
-  release:
-    if: false
-    needs: test
-    runs-on: ubuntu-24.04
-    permissions:
-      contents: write
-    env:
-      GH_TOKEN: ${{ github.token }}
-      GH_REPO: ${{ github.repository }}
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          name: sort-columns
-      # A prerelease, so that it is never offered as the latest version of the main program.
-      - run: |
-          gh release view sort-columns-trial >/dev/null 2>&1 ||
-            gh release create sort-columns-trial --prerelease --target "$GITHUB_SHA" \
-              --title "Sort columns (trial)" \
-              --notes "Adds the columns Name reversed, Name by block and Name reversed by block to File Explorer. Sign out and in again after installing."
-          gh release edit sort-columns-trial --notes "Adds the columns Name reversed, Name by block and Name reversed by block to File Explorer. Sign out and in again after installing."
-          gh release upload sort-columns-trial dist/SortColumnsTrialSetup.exe --clobber
+          Get-ChildItem -Recurse -File build, dist | Select-Object FullName
+          New-Item -ItemType Directory C:\diag | Out-Null
+          Copy-Item dist\SortColumns.dll, pattern-rename\columns\columns.propdesc C:\diag
+          & "$env:ProgramFiles\Pattern Rename Sort Columns\Uninstall.exe" /S; Start-Sleep 4
+          Add-Type @"
+          using System; using System.Runtime.InteropServices;
+          public class D {
+          [DllImport("C:\\diag\\SortColumns.dll")] public static extern int DllRegisterServer();
+          [DllImport("C:\\diag\\SortColumns.dll")] public static extern int DllInstall(int i, IntPtr c);
+          [DllImport("propsys.dll", CharSet=CharSet.Unicode)] public static extern int PSRegisterPropertySchema(string p);
+          [DllImport("propsys.dll", CharSet=CharSet.Unicode)] public static extern int PSUnregisterPropertySchema(string p);
+          [DllImport("ole32.dll")] public static extern int CoInitialize(IntPtr p); }
+          "@
+          [D]::CoInitialize([IntPtr]::Zero) | Out-Null
+          "schema     {0:X8}" -f [D]::PSRegisterPropertySchema("C:\diag\columns.propdesc")
+          "unschema   {0:X8}" -f [D]::PSUnregisterPropertySchema("C:\diag\columns.propdesc")
+          "register   {0:X8}" -f [D]::DllRegisterServer()
+          "install    {0:X8}" -f [D]::DllInstall(1, [IntPtr]::Zero)
+          Get-WinEvent -FilterHashtable @{LogName='Application'; StartTime=(Get-Date).AddMinutes(-10)} -ErrorAction SilentlyContinue | Where-Object { $_.Message -match 'propdesc|SortColumns|regsvr32' } | Format-List Message
+          exit 1
