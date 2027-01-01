@@ -18,7 +18,8 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-      - run: sudo apt-get update && sudo apt-get install -y g++-mingw-w64-x86-64-posix nsis
+      - timeout-minutes: 5
+        run: sudo apt-get update && sudo timeout 240 apt-get install -y --no-install-recommends g++-mingw-w64-x86-64-posix nsis
       - run: ./build.sh && ./build.sh test
         working-directory: pattern-rename
       - uses: actions/upload-artifact@v4

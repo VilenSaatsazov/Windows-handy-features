@@ -198,7 +198,7 @@ int wmain(int argc, wchar_t** argv) {
         printf("     window %ldx%ld, foreground %d\n", rc.right, rc.bottom, GetForegroundWindow() == blocks);
         // Finds the chips by walking along the first row and watching what gets selected.
         std::vector<std::pair<std::wstring, int>> seen;
-        for (int x = 24; x < 470; x += 14) {
+        for (int x = 24; x < 470; x += 20) {
             Click(blocks, x, 31);
             const std::wstring now = Selection();
             if (seen.empty() || seen.back().first != now) seen.push_back({now, x});
