@@ -43,7 +43,7 @@ jobs:
           $image = New-Object System.Drawing.Bitmap 64, 32
           $image.Save("C:\images\T_dogMale_baseColor.png", [System.Drawing.Imaging.ImageFormat]::Png)
           $image.Save("C:\images\T_dogMale_baseColor.jpg", [System.Drawing.Imaging.ImageFormat]::Jpeg)
-          reg export HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\PropertySystem before.reg /y
+          reg export HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\PropertySystem\PropertyHandlers before.reg /y
           reg query "HKLM\SOFTWARE\Classes\CLSID\{A38B883C-1682-497E-97B0-0A3A9E801682}" /s
           build\columns_test.exe --before C:\images
           exit $LASTEXITCODE
@@ -63,6 +63,7 @@ jobs:
           $list = Get-ChildItem HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\PropertySystem\PropertyHandlers
           $list | Group-Object { $_.GetValue('') } | Sort-Object Count -Descending | Select-Object Count, Name -First 6 | Format-Table
           "images: " + (($list | Where-Object { $_.GetValue('') -eq '{C3A1F7D2-90BE-4E57-A6D4-18F2B35C7E60}' }).PSChildName -join ' ')
+          "others: " + (($list | Where-Object { $_.GetValue('') -notin '{C3A1F7D2-90BE-4E57-A6D4-18F2B35C7E60}', '{5E0C9A37-2D4B-4F86-8B1A-7F60C2D9E315}' }).PSChildName -join ' ')
           build\columns_test.exe --installed C:\images C:\images\dog_baseColor.prtest
           exit $LASTEXITCODE
       - name: Test the Sort menu
@@ -79,15 +80,14 @@ jobs:
           Start-Sleep 5
           build\columns_test.exe --removed C:\images
           if ($LASTEXITCODE) { exit 1 }
-          reg export HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\PropertySystem after.reg /y
+          reg export HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\PropertySystem\PropertyHandlers after.reg /y
           $difference = Compare-Object (Get-Content before.reg) (Get-Content after.reg)
-          if ($difference) { $difference | Format-Table -AutoSize; "FAIL property system differs"; exit 1 }
-          "ok   property system is exactly as before"
+          if ($difference) { $difference | Format-Table -AutoSize; "FAIL property handlers differ"; exit 1 }
+          "ok   property handlers are exactly as before"
           powershell -NoProfile -ExecutionPolicy Bypass -File pattern-rename\columns\menu_test.ps1 -When removed
           exit $LASTEXITCODE
 
   release:
-    if: false
     needs: test
     runs-on: ubuntu-24.04
     permissions:

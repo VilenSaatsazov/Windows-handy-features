@@ -33,6 +33,14 @@ function Menu($dir, $label, $expected) {
     if (-not $ok) { $script:failed = $true }
     "$(if ($ok) { 'ok  ' } else { 'FAIL' }) [$label] '$name' in the menu: $($r -contains $name)"
   }
+  if ($expected) {
+    (Find $A::RootElement 'Name reversed by block').GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+    Start-Sleep 1
+    $sorted = @($w)[0].Document.SortColumns
+    $ok = $sorted -match 'NameReversedByBlock'
+    if (-not $ok) { $script:failed = $true }
+    "$(if ($ok) { 'ok  ' } else { 'FAIL' }) [$label] sorted by the chosen item: $sorted"
+  }
   [System.Windows.Forms.SendKeys]::SendWait('{ESC}{ESC}'); Start-Sleep -m 300
   @($w)[0].Quit(); Start-Sleep 1
 }
