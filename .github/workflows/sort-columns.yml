@@ -29,9 +29,30 @@ jobs:
       run:
         shell: pwsh
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           name: sort-columns
+      - name: Prepare
+        run: |
+          # A file type that only the registry knows about.
+          New-Item -Force HKLM:\SOFTWARE\Classes\.prtest | Out-Null
+          Add-Type -AssemblyName System.Drawing
+          New-Item -ItemType Directory C:\images | Out-Null
+          Set-Content C:\images\dog_baseColor.prtest x
+          $image = New-Object System.Drawing.Bitmap 64, 32
+          $image.Save("C:\images\T_dogMale_baseColor.png", [System.Drawing.Imaging.ImageFormat]::Png)
+          $image.Save("C:\images\T_dogMale_baseColor.jpg", [System.Drawing.Imaging.ImageFormat]::Jpeg)
+          reg export HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\PropertySystem before.reg /y
+          reg query "HKLM\SOFTWARE\Classes\CLSID\{A38B883C-1682-497E-97B0-0A3A9E801682}" /s
+          build\columns_test.exe --before C:\images
+          exit $LASTEXITCODE
+      - name: Install the first trial version
+        run: |
+          Invoke-WebRequest https://github.com/VilenSaatsazov/Windows-handy-features/releases/download/sort-columns-trial/SortColumnsTrialSetup.exe -OutFile old.exe
+          Start-Process .\old.exe /S -Wait
+          powershell -NoProfile -ExecutionPolicy Bypass -File pattern-rename\columns\menu_test.ps1 -When before
+          exit $LASTEXITCODE
       - name: Install
         run: |
           $p = Start-Process dist\SortColumnsTrialSetup.exe /S -Wait -PassThru
@@ -39,7 +60,14 @@ jobs:
           exit $p.ExitCode
       - name: Test the installed column
         run: |
-          build\columns_test.exe --installed
+          $list = Get-ChildItem HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\PropertySystem\PropertyHandlers
+          $list | Group-Object { $_.GetValue('') } | Sort-Object Count -Descending | Select-Object Count, Name -First 6 | Format-Table
+          "images: " + (($list | Where-Object { $_.GetValue('') -eq '{C3A1F7D2-90BE-4E57-A6D4-18F2B35C7E60}' }).PSChildName -join ' ')
+          build\columns_test.exe --installed C:\images C:\images\dog_baseColor.prtest
+          exit $LASTEXITCODE
+      - name: Test the Sort menu
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File pattern-rename\columns\menu_test.ps1 -When installed
           exit $LASTEXITCODE
       - name: Reinstall over the running version
         run: |
@@ -49,7 +77,13 @@ jobs:
         run: |
           Start-Process "$env:ProgramFiles\Pattern Rename Sort Columns\Uninstall.exe" /S -Wait
           Start-Sleep 5
-          build\columns_test.exe --removed
+          build\columns_test.exe --removed C:\images
+          if ($LASTEXITCODE) { exit 1 }
+          reg export HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\PropertySystem after.reg /y
+          $difference = Compare-Object (Get-Content before.reg) (Get-Content after.reg)
+          if ($difference) { $difference | Format-Table -AutoSize; "FAIL property system differs"; exit 1 }
+          "ok   property system is exactly as before"
+          powershell -NoProfile -ExecutionPolicy Bypass -File pattern-rename\columns\menu_test.ps1 -When removed
           exit $LASTEXITCODE
 
   release:
@@ -69,5 +103,6 @@ jobs:
           gh release view sort-columns-trial >/dev/null 2>&1 ||
             gh release create sort-columns-trial --prerelease --target "$GITHUB_SHA" \
               --title "Sort columns (trial)" \
-              --notes "Adds the column Name reversed by block for .tga files to File Explorer."
+              --notes "Adds the columns Name reversed, Name by block and Name reversed by block to File Explorer. Sign out and in again after installing."
+          gh release edit sort-columns-trial --notes "Adds the columns Name reversed, Name by block and Name reversed by block to File Explorer. Sign out and in again after installing."
           gh release upload sort-columns-trial dist/SortColumnsTrialSetup.exe --clobber
