@@ -1,0 +1,83 @@
+; Trial installer of the sort column. Explorer loads it from Program Files for all users,
+; so administrator rights are required.
+Unicode true
+!include "MUI2.nsh"
+!include "LogicLib.nsh"
+!include "x64.nsh"
+
+!define APP "Pattern Rename Sort Columns (trial)"
+!define KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\PatternRenameSortColumns"
+!define REGSVR '"$WINDIR\Sysnative\regsvr32.exe"'
+
+Name "${APP}"
+OutFile "..\dist\SortColumnsTrialSetup.exe"
+InstallDir "$PROGRAMFILES64\Pattern Rename Sort Columns"
+RequestExecutionLevel admin
+SetCompressor /SOLID lzma
+ManifestDPIAware true
+ManifestSupportedOS all
+BrandingText " "
+
+!define MUI_ICON "..\src\app.ico"
+!define MUI_UNICON "..\src\app.ico"
+!define MUI_FINISHPAGE_TITLE "The column is ready"
+!define MUI_FINISHPAGE_TEXT "In a folder with .tga files, switch to the Details view, right-click a column header, choose More... and select Name reversed by block.$\r$\n$\r$\nIf it is not in the list, sign out of Windows and sign in again."
+!insertmacro MUI_PAGE_INSTFILES
+!insertmacro MUI_PAGE_FINISH
+!insertmacro MUI_UNPAGE_CONFIRM
+!insertmacro MUI_UNPAGE_INSTFILES
+!insertmacro MUI_LANGUAGE "English"
+
+; A library that Explorer has loaded cannot be deleted, but it can be moved aside.
+!macro ReleaseLibrary
+  ${If} ${FileExists} "$INSTDIR\SortColumns.dll"
+    GetTempFileName $1 "$INSTDIR"
+    Delete "$1"
+    Rename "$INSTDIR\SortColumns.dll" "$1"
+    Delete /REBOOTOK "$1"
+  ${EndIf}
+!macroend
+
+Section "Install"
+  SetRegView 64
+  ${IfNot} ${RunningX64}
+    SetErrorLevel 2
+    Abort "This trial requires 64-bit Windows."
+  ${EndIf}
+  SetOutPath "$INSTDIR"
+  !insertmacro ReleaseLibrary
+  File "..\dist\SortColumns.dll"
+  File "columns.propdesc"
+  WriteUninstaller "$INSTDIR\Uninstall.exe"
+  ExecWait '${REGSVR} /s "$INSTDIR\SortColumns.dll"' $0
+  ${If} $0 <> 0
+    ; Repeat with messages turned on so that the reason is visible.
+    IfSilent +2
+      ExecWait '${REGSVR} "$INSTDIR\SortColumns.dll"'
+    Delete "$INSTDIR\SortColumns.dll"
+    Delete "$INSTDIR\columns.propdesc"
+    Delete "$INSTDIR\Uninstall.exe"
+    SetOutPath "$TEMP"
+    RMDir "$INSTDIR"
+    SetErrorLevel 2
+    Abort "Windows did not accept the column (error $0)."
+  ${EndIf}
+  WriteRegStr HKLM "${KEY}" "DisplayName" "${APP}"
+  WriteRegStr HKLM "${KEY}" "DisplayVersion" "0.1.0"
+  WriteRegStr HKLM "${KEY}" "InstallLocation" "$INSTDIR"
+  WriteRegStr HKLM "${KEY}" "UninstallString" '"$INSTDIR\Uninstall.exe"'
+  WriteRegStr HKLM "${KEY}" "QuietUninstallString" '"$INSTDIR\Uninstall.exe" /S'
+  WriteRegStr HKLM "${KEY}" "DisplayIcon" "$INSTDIR\Uninstall.exe"
+  WriteRegDWORD HKLM "${KEY}" "NoModify" 1
+  WriteRegDWORD HKLM "${KEY}" "NoRepair" 1
+SectionEnd
+
+Section "Uninstall"
+  SetRegView 64
+  ExecWait '${REGSVR} /s /u "$INSTDIR\SortColumns.dll"'
+  !insertmacro ReleaseLibrary
+  Delete "$INSTDIR\columns.propdesc"
+  Delete "$INSTDIR\Uninstall.exe"
+  RMDir /REBOOTOK "$INSTDIR"
+  DeleteRegKey HKLM "${KEY}"
+SectionEnd

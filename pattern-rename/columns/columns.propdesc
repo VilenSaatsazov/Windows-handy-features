@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<schema xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xmlns="http://schemas.microsoft.com/windows/2006/propertydescription"
+        schemaVersion="1.0">
+  <propertyDescriptionList publisher="PatternRename" product="SortColumns">
+    <propertyDescription name="PatternRename.SortColumns.NameReversedByBlock" formatID="{B87D2F8E-64C1-4B0B-9A52-3C7E19D0A6F4}" propID="100">
+      <description>The blocks of the file name from last to first.</description>
+      <searchInfo inInvertedIndex="false" isColumn="false"/>
+      <typeInfo type="String" multipleValues="false" isInnate="true" isViewable="true"/>
+      <labelInfo label="Name reversed by block"/>
+      <displayInfo displayType="String" defaultColumnWidth="30"/>
+    </propertyDescription>
+  </propertyDescriptionList>
+</schema>
