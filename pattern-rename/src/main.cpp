@@ -64,6 +64,7 @@ HWND ShortcutTarget(HWND hwnd) {
 
 // The shortcuts belong to this program only while Explorer, the desktop or the block window is active.
 void UpdateShortcuts(HWND foreground) {
+    if (!foreground) return;  // The focus is moving between windows.
     const bool wanted = ShortcutTarget(foreground) != nullptr;
     if (wanted == g_active) return;
     g_active = wanted;
@@ -111,6 +112,9 @@ LRESULT CALLBACK HostProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         case WM_HOTKEY:
             OnShortcut(kKeys[wp & 1], false);
             return 0;
+        case WM_TIMER:
+            UpdateShortcuts(GetForegroundWindow());
+            return 0;
         case kShortcutMessage:
             OnShortcut((DWORD)wp, true);
             return 0;
@@ -150,6 +154,8 @@ int RunHost(bool updated) {
         SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, nullptr, ForegroundChanged,
                         0, 0, WINEVENT_OUTOFCONTEXT);
     UpdateShortcuts(GetForegroundWindow());
+    // Windows does not report every focus change, for example after a progress window closes.
+    SetTimer(g_host, 1, 500, nullptr);
     StartUpdateChecks(g_host, kUpdateMessage);
     if (updated)
         MessageBoxW(nullptr, L"Pattern Rename was updated to version " APP_VERSION_W L".",
