@@ -87,6 +87,7 @@ jobs:
           exit $LASTEXITCODE
 
   release:
+    if: false
     needs: test
     runs-on: ubuntu-24.04
     permissions:
