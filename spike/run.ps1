@@ -25,13 +25,12 @@ function Menu($dir, $label) {
   Start-Sleep 2
   [W]::MoveWindow($h,10,10,980,720,$true) | Out-Null; [W]::keybd_event(0xE8,0,0,[UIntPtr]::Zero); [W]::keybd_event(0xE8,0,2,[UIntPtr]::Zero); [W]::SetForegroundWindow($h) | Out-Null; Start-Sleep 1
   $root = $A::FromHandle($h); $sort = Find $root 'Sort'
-  if (-not $sort) { "[$label] no Sort button"; Shot $label; return }
+  if (-not $sort) { "[$label] no Sort button"; return }
   try { $sort.GetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern).Expand() } catch { $sort.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke() }
   Start-Sleep 1; "[$label] menu: $(Items)"
   $more = Find $A::RootElement 'More'
   if ($more) { try { $more.GetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern).Expand() } catch { "expand: $_" } ; Start-Sleep 1 }
   $r = Items; "[$label] more: $r"; "[$label] HAS COLUMN: $($r -like '*Name reversed by block*')"
-  Shot $label
   [System.Windows.Forms.SendKeys]::SendWait('{ESC}{ESC}'); Start-Sleep -m 300
   @($w)[0].Quit(); Start-Sleep 1
 }
@@ -44,14 +43,17 @@ function Bags($t) {
       "BAG [$t] $($_.Name -replace '^.*Bags') $(($_.GetValue('ColInfo') | % { $_.ToString('X2') }) -join '')" } }
 }
 Start-Process .\old.exe /S -Wait
-$a = NewDir 'ticked'; $b = NewDir 'other'; $c = NewDir 'plain'
-Open $a; .\view.exe add $a PatternRename.SortColumns.NameReversedByBlock; Close $a
-Open $b; .\view.exe add $b System.DateCreated; Close $b
-Open $c; Close $c
+$d1 = NewDir 'ticked'; $d2 = NewDir 'other'; $d3 = NewDir 'plain'; $d4 = NewDir 'pictures'
+Set-Content "$d4\desktop.ini" "[ViewState]`r`nMode=`r`nVid=`r`nFolderType=Pictures"; attrib +h +s "$d4\desktop.ini"; attrib +s $d4
+Open $d1; .\view.exe add $d1 PatternRename.SortColumns.NameReversedByBlock; Close $d1
+Open $d4; .\view.exe add $d4 PatternRename.SortColumns.NameReversedByBlock; Close $d4
+Open $d2; .\view.exe add $d2 System.DateCreated; Close $d2
+Open $d3; Close $d3
 Bags 'old'
 Start-Process .\new.exe /S -Wait
-Menu $a 'ticked'; Menu $b 'other'; Menu $c 'plain'
+Menu $d1 'ticked'; Menu $d2 'other'; Menu $d4 'pictures'; Menu $d3 'plain'
 Stop-Process -Name explorer -Force; Start-Sleep 4; if (-not (Get-Process explorer -ErrorAction SilentlyContinue)) { Start-Process explorer.exe; Start-Sleep 4 }
-Menu $a 'ticked, restarted'; Menu $b 'other, restarted'; Menu $c 'plain, restarted'
-Open $a; .\view.exe list $a; Close $a
-Bags 'new'
+Menu $d1 'ticked, restarted'; Menu $d2 'other, restarted'; Menu $d4 'pictures, restarted'; Menu $d3 'plain, restarted'
+Open $d1; .\view.exe list $d1; Close $d1
+$k = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\FolderTypes'
+"lists: " + @(Get-ChildItem $k -Recurse | ? { $_.GetValue('ColumnList') -match 'NameByBlock' }).Count
