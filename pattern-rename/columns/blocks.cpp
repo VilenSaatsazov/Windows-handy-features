@@ -2,6 +2,8 @@
 
 #include <windows.h>
 
+#include <algorithm>
+
 #include "../src/core.h"
 
 std::vector<std::wstring> SplitBlocks(const std::wstring& fileName) {
@@ -24,12 +26,25 @@ std::vector<std::wstring> SplitBlocks(const std::wstring& fileName) {
     return blocks;
 }
 
-std::wstring ReversedBlocks(const std::wstring& fileName) {
+static std::wstring Join(const std::vector<std::wstring>& blocks) {
     std::wstring result;
-    const auto blocks = SplitBlocks(fileName);
-    for (auto it = blocks.rbegin(); it != blocks.rend(); ++it) {
-        if (!result.empty()) result += L' ';
-        result += *it;
-    }
+    for (const auto& block : blocks) result += (result.empty() ? L"" : L" ") + block;
     return result;
+}
+
+std::wstring NameByBlock(const std::wstring& fileName) { return Join(SplitBlocks(fileName)); }
+
+std::wstring ReversedBlocks(const std::wstring& fileName) {
+    auto blocks = SplitBlocks(fileName);
+    std::reverse(blocks.begin(), blocks.end());
+    return Join(blocks);
+}
+
+std::wstring ReversedName(const std::wstring& fileName) {
+    std::wstring name = fileName.substr(0, ExtensionOffset(fileName, false));
+    std::reverse(name.begin(), name.end());
+    // Restores the order inside surrogate pairs.
+    for (size_t i = 0; i + 1 < name.size(); ++i)
+        if (IS_LOW_SURROGATE(name[i]) && IS_HIGH_SURROGATE(name[i + 1])) std::swap(name[i], name[i + 1]), ++i;
+    return name;
 }

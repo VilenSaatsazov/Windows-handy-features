@@ -3,13 +3,26 @@ on: push
 permissions:
   contents: read
 jobs:
-  spike:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with: {fetch-depth: 0}
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends g++-mingw-w64-x86-64-posix nsis
+      - run: |
+          mkdir out
+          pattern-rename/columns/build.sh && cp pattern-rename/dist/SortColumnsTrialSetup.exe out/new.exe
+          git worktree add old ca28686 && old/pattern-rename/columns/build.sh && cp old/pattern-rename/dist/SortColumnsTrialSetup.exe out/old.exe
+          x86_64-w64-mingw32-g++-posix -std=c++17 -municode -static -o out/view.exe spike/view.cpp -lole32 -loleaut32 -luuid -lpropsys -lshlwapi
+          cp spike/run.ps1 out/
+      - uses: actions/upload-artifact@v4
+        with: {name: out, path: out}
+  test:
+    needs: build
     runs-on: windows-latest
     timeout-minutes: 8
     steps:
-      - uses: actions/checkout@v4
-      - shell: powershell
-        run: |
-          Invoke-WebRequest https://github.com/VilenSaatsazov/Windows-handy-features/releases/download/sort-columns-trial/SortColumnsTrialSetup.exe -OutFile setup.exe -UseBasicParsing
-          Start-Process .\setup.exe /S -Wait
-          powershell -NoProfile -ExecutionPolicy Bypass -File spike\menu.ps1
+      - uses: actions/download-artifact@v4
+        with: {name: out}
+      - run: powershell -NoProfile -ExecutionPolicy Bypass -File run.ps1

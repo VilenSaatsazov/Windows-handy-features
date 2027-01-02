@@ -20,8 +20,8 @@ BrandingText " "
 
 !define MUI_ICON "..\src\app.ico"
 !define MUI_UNICON "..\src\app.ico"
-!define MUI_FINISHPAGE_TITLE "The column is ready"
-!define MUI_FINISHPAGE_TEXT "In a folder with .tga files, switch to the Details view, right-click a column header, choose More... and select Name reversed by block.$\r$\n$\r$\nIf it is not in the list, sign out of Windows and sign in again."
+!define MUI_FINISHPAGE_TITLE "The columns are ready"
+!define MUI_FINISHPAGE_TEXT "Sign out of Windows and sign in again. Then open a folder and choose Sort > More:$\r$\n$\r$\nName reversed$\r$\nName by block$\r$\nName reversed by block$\r$\n$\r$\nRun this installer again after installing programs that add new file types."
 !insertmacro MUI_PAGE_INSTFILES
 !insertmacro MUI_PAGE_FINISH
 !insertmacro MUI_UNPAGE_CONFIRM
@@ -45,15 +45,19 @@ Section "Install"
     Abort "This trial requires 64-bit Windows."
   ${EndIf}
   SetOutPath "$INSTDIR"
+  ; Windows reads changed column descriptions only after the old ones were removed.
+  ${If} ${FileExists} "$INSTDIR\SortColumns.dll"
+    ExecWait '${REGSVR} /s /u "$INSTDIR\SortColumns.dll"'
+  ${EndIf}
   !insertmacro ReleaseLibrary
   File "..\dist\SortColumns.dll"
   File "columns.propdesc"
   WriteUninstaller "$INSTDIR\Uninstall.exe"
-  ExecWait '${REGSVR} /s "$INSTDIR\SortColumns.dll"' $0
+  ExecWait '${REGSVR} /s /i "$INSTDIR\SortColumns.dll"' $0
   ${If} $0 <> 0
     ; Repeat with messages turned on so that the reason is visible.
     IfSilent +2
-      ExecWait '${REGSVR} "$INSTDIR\SortColumns.dll"'
+      ExecWait '${REGSVR} /i "$INSTDIR\SortColumns.dll"'
     Delete "$INSTDIR\SortColumns.dll"
     Delete "$INSTDIR\columns.propdesc"
     Delete "$INSTDIR\Uninstall.exe"
@@ -63,7 +67,7 @@ Section "Install"
     Abort "Windows did not accept the column (error $0)."
   ${EndIf}
   WriteRegStr HKLM "${KEY}" "DisplayName" "${APP}"
-  WriteRegStr HKLM "${KEY}" "DisplayVersion" "0.1.0"
+  WriteRegStr HKLM "${KEY}" "DisplayVersion" "0.2.0"
   WriteRegStr HKLM "${KEY}" "InstallLocation" "$INSTDIR"
   WriteRegStr HKLM "${KEY}" "UninstallString" '"$INSTDIR\Uninstall.exe"'
   WriteRegStr HKLM "${KEY}" "QuietUninstallString" '"$INSTDIR\Uninstall.exe" /S'
@@ -74,7 +78,7 @@ SectionEnd
 
 Section "Uninstall"
   SetRegView 64
-  ExecWait '${REGSVR} /s /u "$INSTDIR\SortColumns.dll"'
+  ExecWait '${REGSVR} /s /u /i "$INSTDIR\SortColumns.dll"'
   !insertmacro ReleaseLibrary
   Delete "$INSTDIR\columns.propdesc"
   Delete "$INSTDIR\Uninstall.exe"

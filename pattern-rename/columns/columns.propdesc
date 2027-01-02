@@ -10,5 +10,19 @@
       <labelInfo label="Name reversed by block"/>
       <displayInfo displayType="String" defaultColumnWidth="30"/>
     </propertyDescription>
+    <propertyDescription name="PatternRename.SortColumns.NameReversed" formatID="{B87D2F8E-64C1-4B0B-9A52-3C7E19D0A6F4}" propID="101">
+      <description>The characters of the file name from last to first.</description>
+      <searchInfo inInvertedIndex="false" isColumn="false"/>
+      <typeInfo type="String" multipleValues="false" isInnate="true" isViewable="true"/>
+      <labelInfo label="Name reversed"/>
+      <displayInfo displayType="String" defaultColumnWidth="30"/>
+    </propertyDescription>
+    <propertyDescription name="PatternRename.SortColumns.NameByBlock" formatID="{B87D2F8E-64C1-4B0B-9A52-3C7E19D0A6F4}" propID="102">
+      <description>The blocks of the file name.</description>
+      <searchInfo inInvertedIndex="false" isColumn="false"/>
+      <typeInfo type="String" multipleValues="false" isInnate="true" isViewable="true"/>
+      <labelInfo label="Name by block"/>
+      <displayInfo displayType="String" defaultColumnWidth="30"/>
+    </propertyDescription>
   </propertyDescriptionList>
 </schema>
